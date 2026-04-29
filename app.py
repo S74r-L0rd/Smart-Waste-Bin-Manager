@@ -95,6 +95,84 @@ def ingest_telemetry():
         "bin_accepts": bin_accepts
     }), 201
 
+@app.route("/api/data", methods=["GET"])
+def get_dashboard_data():
+    with get_db_connection() as connection:
+        readings = connection.execute(
+            """
+            SELECT
+                id,
+                ts,
+                bin_id,
+                fill_pct,
+                lid_state,
+                detected_waste,
+                accepted_type,
+                result,
+                door_count,
+                rejected_count,
+                alert
+            FROM readings
+            ORDER BY ts DESC
+            LIMIT 100
+            """
+        ).fetchall()
+
+        config = connection.execute(
+            "SELECT bin_accepts FROM bin_config WHERE id = 1"
+        ).fetchone()
+
+    return jsonify({
+        "config": {
+            "bin_accepts": config["bin_accepts"] if config else "any"
+        },
+        "readings": [dict(row) for row in readings]
+    })
+
+
+@app.route("/api/config", methods=["GET", "POST"])
+def manage_bin_config():
+    valid_types = {"organic", "recyclable", "general", "any"}
+
+    if request.method == "GET":
+        with get_db_connection() as connection:
+            config = connection.execute(
+                "SELECT bin_accepts, updated_at FROM bin_config WHERE id = 1"
+            ).fetchone()
+
+        return jsonify({
+            "bin_accepts": config["bin_accepts"] if config else "any",
+            "updated_at": config["updated_at"] if config else None
+        })
+
+    payload = request.get_json(silent=True)
+
+    if not payload or "bin_accepts" not in payload:
+        return jsonify({"error": "bin_accepts is required"}), 400
+
+    bin_accepts = payload["bin_accepts"].lower()
+
+    if bin_accepts not in valid_types:
+        return jsonify({
+            "error": "Invalid bin_accepts value",
+            "valid_types": sorted(valid_types)
+        }), 400
+
+    with get_db_connection() as connection:
+        connection.execute(
+            """
+            UPDATE bin_config
+            SET bin_accepts = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = 1
+            """,
+            (bin_accepts,),
+        )
+
+    return jsonify({
+        "message": "Bin configuration updated",
+        "bin_accepts": bin_accepts
+    })
 
 if __name__ == "__main__":
     initialise_database()
