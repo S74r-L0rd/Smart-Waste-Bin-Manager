@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+
+    <title>Smart Waste Bin Manager</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+
+</head>
+
+<body>
+
+    <div class="layout">
+
+        <header class="topbar">
+
+            <div class="brand">
+                <h1>Smart Waste Bin Manager</h1>
+                <p>Real-Time Waste Monitoring Dashboard</p>
+            </div>
+
+            <div class="status-pill online">
+                System Online
+            </div>
+
+        </header>
+
+
+        <section class="hero">
+
+            <div class="hero-card">
+                <h2>Bin Fill Level</h2>
+                <h3>42%</h3>
+                <p>Current Capacity</p>
+            </div>
+
+            <div class="hero-card">
+                <h2>Accepted Waste Type</h2>
+                <h3>Recyclable</h3>
+                <p>Configured Bin Type</p>
+            </div>
+
+            <div class="hero-card warning">
+                <h2>Status</h2>
+                <h3>Normal</h3>
+                <p>No Alerts</p>
+            </div>
+
+        </section>
+
+
+        <section class="dashboard-grid">
+
+            <div class="panel large">
+                <h2>Fill Trend</h2>
+                <div class="placeholder">
+                    Chart coming in next commit
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Waste Distribution</h2>
+                <div class="placeholder">
+                    Chart coming in next commit
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Recent Events</h2>
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Type</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        <tr>
+                            <td>10:30</td>
+                            <td>Plastic</td>
+                            <td>Accepted</td>
+                        </tr>
+
+                        <tr>
+                            <td>10:41</td>
+                            <td>Organic</td>
+                            <td>Rejected</td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <section class="panel config-panel">
+
+            <h2>Operator Configuration</h2>
+
+            <form>
+
+                <select>
+                    <option>Organic</option>
+                    <option selected>Recyclable</option>
+                    <option>General</option>
+                    <option>Any</option>
+                </select>
+
+                <button type="button">
+                    Update Bin Type
+                </button>
+
+            </form>
+
+        </section>
+
+
+    </div>
+
+    <script src="{{ url_for('static',
+            filename='js/dashboard.js') }}">
+            </script>
+
+</body>
+
+</html>
