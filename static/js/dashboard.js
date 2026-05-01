@@ -26,8 +26,12 @@ async function loadDashboard() {
     document.getElementById("fillValue").innerText =
         readings[0].fill_pct + "%";
 
-    if (readings[0].alert === "FULL") {
+    const fill = readings[0].fill_pct;
+    
+    if (fill >= 90) {
         document.getElementById("fillValue").style.color = "red";
+    } else if (fill >= 75) {
+        document.getElementById("fillValue").style.color = "orange";
     } else {
         document.getElementById("fillValue").style.color = "";
     }
