@@ -10,22 +10,20 @@ async function loadDashboard() {
 
     if (!readings.length) {
         showOfflineBanner();
+        setSystemStatus(false);
         return;
     }
 
     const latestTime = new Date(readings[0].ts.replace(" ", "T") + "Z");
     const now = new Date();
     const diffSeconds = (now - latestTime) / 1000;
-    const statusEl = document.getElementById("systemStatus");
 
     if (diffSeconds > 10) {
         showOfflineBanner();
-        statusEl.innerText = "System Offline";
-        statusEl.style.background = "#ef8181";
+        setSystemStatus(false);
     } else {
         removeOfflineBanner();
-        statusEl.innerText = "System Online";
-        statusEl.style.background = "#26df67";
+        setSystemStatus(true);
     }
 
     document.getElementById("fillValue").innerText =
@@ -146,6 +144,21 @@ async function updateConfig() {
     loadDashboard();
 }
 
+function setSystemStatus(isOnline) {
+
+    const statusEl = document.getElementById("systemStatus");
+
+    if (isOnline) {
+        statusEl.innerText = "System Online";
+        statusEl.classList.add("online");
+        statusEl.classList.remove("offline");
+    } else {
+        statusEl.innerText = "System Offline";
+        statusEl.classList.add("offline");
+        statusEl.classList.remove("online");
+    }
+}
+
 function showOfflineBanner() {
 
     let banner = document.getElementById("offlineBanner");
@@ -154,13 +167,8 @@ function showOfflineBanner() {
         banner = document.createElement("div");
 
         banner.id = "offlineBanner";
+        banner.className = "offline-banner";
         banner.innerText = "⚠ Sensor Offline";
-
-        banner.style.background = "#fee2e2";
-        banner.style.padding = "12px";
-        banner.style.marginBottom = "20px";
-        banner.style.borderRadius = "10px";
-        banner.style.fontWeight = "600";
 
         document.querySelector(".layout").prepend(banner);
     }
@@ -175,5 +183,42 @@ function removeOfflineBanner() {
     }
 }
 
+function initialiseTheme() {
+
+    const savedTheme = localStorage.getItem("theme");
+    const toggle = document.getElementById("themeToggle");
+    const sun = document.getElementById("sunIcon");
+    const moon = document.getElementById("moonIcon");
+
+    function updateIcons(isDark) {
+        if (isDark) {
+            sun.classList.add("hidden");
+            moon.classList.remove("hidden");
+        } else {
+            sun.classList.remove("hidden");
+            moon.classList.add("hidden");
+        }
+    }
+
+    if (savedTheme === "dark") {
+        document.body.classList.add("dark");
+        updateIcons(true);
+    } else {
+        updateIcons(false);
+    }
+
+    toggle.addEventListener("click", () => {
+
+        document.body.classList.toggle("dark");
+
+        const isDark = document.body.classList.contains("dark");
+
+        localStorage.setItem("theme", isDark ? "dark" : "light");
+
+        updateIcons(isDark);
+    });
+}
+
+initialiseTheme();
 loadDashboard();
 setInterval(loadDashboard, 5000);

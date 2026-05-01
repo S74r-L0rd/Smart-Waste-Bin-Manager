@@ -9,9 +9,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-    <link rel="stylesheet" href="{{ url_for('static',
-filename='css/styles.css') }}">
-
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
 </head>
 
 <body>
@@ -24,11 +22,37 @@ filename='css/styles.css') }}">
                 <p>Real-Time Waste Monitoring Dashboard</p>
             </div>
 
-            <div class="status-pill online" id="systemStatus">
-                System Online
+            <div class="topbar-actions">
+
+                <button id="themeToggle" class="theme-icon-toggle" type="button">
+
+                    <svg id="sunIcon" class="icon" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <g stroke-width="2">
+                            <line x1="12" y1="1" x2="12" y2="4" />
+                            <line x1="12" y1="20" x2="12" y2="23" />
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                            <line x1="1" y1="12" x2="4" y2="12" />
+                            <line x1="20" y1="12" x2="23" y2="12" />
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                        </g>
+                    </svg>
+
+                    <svg id="moonIcon" class="icon hidden" viewBox="0 0 24 24">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3
+                                 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+
+                </button>
+
+                <div class="status-pill online" id="systemStatus">
+                    System Online
+                </div>
+
             </div>
         </header>
-
 
         <section class="metric-grid">
 
@@ -55,7 +79,6 @@ filename='css/styles.css') }}">
 
         </section>
 
-
         <section class="dashboard-grid">
 
             <div class="panel">
@@ -64,9 +87,7 @@ filename='css/styles.css') }}">
                 <div class="chart-box">
                     <canvas id="fillChart"></canvas>
                 </div>
-
             </div>
-
 
             <div class="panel">
                 <h2>Waste Distribution</h2>
@@ -74,9 +95,7 @@ filename='css/styles.css') }}">
                 <div class="chart-box">
                     <canvas id="wasteChart"></canvas>
                 </div>
-
             </div>
-
 
             <div class="panel">
                 <h2>Recent Events</h2>
@@ -92,14 +111,12 @@ filename='css/styles.css') }}">
 
                     <tbody id="eventsTable">
                     </tbody>
-
                 </table>
-
             </div>
 
         </section>
 
-        <section class="panel" style="margin-top:24px;">
+        <section class="panel config-panel">
 
             <h2>Operator Configuration</h2>
 
