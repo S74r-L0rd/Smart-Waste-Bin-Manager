@@ -1,13 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
 
     <title>Smart Waste Bin Manager</title>
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <link rel="stylesheet" href="{{ url_for('static',
+filename='css/styles.css') }}">
 
 </head>
 
@@ -16,7 +19,6 @@
     <div class="layout">
 
         <header class="topbar">
-
             <div class="brand">
                 <h1>Smart Waste Bin Manager</h1>
                 <p>Real-Time Waste Monitoring Dashboard</p>
@@ -25,28 +27,30 @@
             <div class="status-pill online">
                 System Online
             </div>
-
         </header>
 
 
-        <section class="hero">
+        <section class="metric-grid">
 
-            <div class="hero-card">
-                <h2>Bin Fill Level</h2>
-                <h3>42%</h3>
-                <p>Current Capacity</p>
+            <div class="metric-card">
+                <div class="metric-label">Fill Level</div>
+                <div class="metric-value" id="fillValue">
+                    --
+                </div>
             </div>
 
-            <div class="hero-card">
-                <h2>Accepted Waste Type</h2>
-                <h3>Recyclable</h3>
-                <p>Configured Bin Type</p>
+            <div class="metric-card">
+                <div class="metric-label">Accepted Waste Type</div>
+                <div class="metric-value" id="binType">
+                    --
+                </div>
             </div>
 
-            <div class="hero-card warning">
-                <h2>Status</h2>
-                <h3>Normal</h3>
-                <p>No Alerts</p>
+            <div class="metric-card">
+                <div class="metric-label">Rejected Count</div>
+                <div class="metric-value" id="rejectCount">
+                    --
+                </div>
             </div>
 
         </section>
@@ -54,46 +58,39 @@
 
         <section class="dashboard-grid">
 
-            <div class="panel large">
+            <div class="panel">
                 <h2>Fill Trend</h2>
-                <div class="placeholder">
-                    Chart coming in next commit
+
+                <div class="chart-box">
+                    <canvas id="fillChart"></canvas>
                 </div>
+
             </div>
+
 
             <div class="panel">
                 <h2>Waste Distribution</h2>
-                <div class="placeholder">
-                    Chart coming in next commit
+
+                <div class="chart-box">
+                    <canvas id="wasteChart"></canvas>
                 </div>
+
             </div>
+
 
             <div class="panel">
                 <h2>Recent Events</h2>
 
                 <table>
-
                     <thead>
                         <tr>
                             <th>Time</th>
-                            <th>Type</th>
+                            <th>Waste</th>
                             <th>Result</th>
                         </tr>
                     </thead>
 
-                    <tbody>
-                        <tr>
-                            <td>10:30</td>
-                            <td>Plastic</td>
-                            <td>Accepted</td>
-                        </tr>
-
-                        <tr>
-                            <td>10:41</td>
-                            <td>Organic</td>
-                            <td>Rejected</td>
-                        </tr>
-
+                    <tbody id="eventsTable">
                     </tbody>
 
                 </table>
@@ -102,34 +99,26 @@
 
         </section>
 
-
-        <section class="panel config-panel">
+        <section class="panel" style="margin-top:24px;">
 
             <h2>Operator Configuration</h2>
 
-            <form>
+            <select id="binConfig">
+                <option value="organic">Organic</option>
+                <option value="recyclable">Recyclable</option>
+                <option value="general">General</option>
+                <option value="any">Any</option>
+            </select>
 
-                <select>
-                    <option>Organic</option>
-                    <option selected>Recyclable</option>
-                    <option>General</option>
-                    <option>Any</option>
-                </select>
-
-                <button type="button">
-                    Update Bin Type
-                </button>
-
-            </form>
+            <button onclick="updateConfig()">
+                Update Bin Type
+            </button>
 
         </section>
 
-
     </div>
 
-    <script src="{{ url_for('static',
-            filename='js/dashboard.js') }}">
-            </script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 
 </body>
 
