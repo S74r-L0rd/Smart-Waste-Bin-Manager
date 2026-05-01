@@ -115,5 +115,25 @@ function renderCharts(readings) {
 
 }
 
+async function updateConfig(){
+
+    const value =
+        document.getElementById("binConfig").value;
+
+    await fetch("/api/config", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            bin_accepts: value
+        })
+    });
+
+    alert("Bin type updated!");
+
+    loadDashboard();
+}
+
 loadDashboard();
 setInterval(loadDashboard, 5000);

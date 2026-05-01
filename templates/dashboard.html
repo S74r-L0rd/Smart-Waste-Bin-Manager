@@ -99,11 +99,26 @@ filename='css/styles.css') }}">
 
         </section>
 
+        <section class="panel" style="margin-top:24px;">
+
+            <h2>Operator Configuration</h2>
+
+            <select id="binConfig">
+                <option value="organic">Organic</option>
+                <option value="recyclable">Recyclable</option>
+                <option value="general">General</option>
+                <option value="any">Any</option>
+            </select>
+
+            <button onclick="updateConfig()">
+                Update Bin Type
+            </button>
+
+        </section>
+
     </div>
 
-    <script src="{{ url_for('static',
-filename='js/dashboard.js') }}">
-</script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 
 </body>
 
