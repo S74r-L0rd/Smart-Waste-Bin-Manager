@@ -16,18 +16,23 @@ async function loadDashboard() {
     const latestTime = new Date(readings[0].ts.replace(" ", "T") + "Z");
     const now = new Date();
     const diffSeconds = (now - latestTime) / 1000;
+    const statusEl = document.getElementById("systemStatus");
 
     if (diffSeconds > 10) {
         showOfflineBanner();
+        statusEl.innerText = "System Offline";
+        statusEl.style.background = "#ef8181";
     } else {
         removeOfflineBanner();
+        statusEl.innerText = "System Online";
+        statusEl.style.background = "#26df67";
     }
 
     document.getElementById("fillValue").innerText =
         readings[0].fill_pct + "%";
 
     const fill = readings[0].fill_pct;
-    
+
     if (fill >= 90) {
         document.getElementById("fillValue").style.color = "red";
     } else if (fill >= 75) {
