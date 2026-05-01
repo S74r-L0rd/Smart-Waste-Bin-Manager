@@ -129,19 +129,28 @@ async function updateConfig() {
 
     const value = document.getElementById("binConfig").value;
 
-    await fetch("/api/config", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            bin_accepts: value
-        })
-    });
+    try {
+        const response = await fetch("/api/config", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                bin_accepts: value
+            })
+        });
 
-    alert("Bin type updated!");
+        if (!response.ok) {
+            throw new Error("Failed to update bin type");
+        }
 
-    loadDashboard();
+        showToast("Bin type updated successfully", "success");
+
+        loadDashboard();
+
+    } catch (error) {
+        showToast("Unable to update bin type", "error");
+    }
 }
 
 function setSystemStatus(isOnline) {
@@ -217,6 +226,27 @@ function initialiseTheme() {
 
         updateIcons(isDark);
     });
+}
+
+function showToast(message, type = "success") {
+
+    const existingToast = document.getElementById("toast");
+
+    if (existingToast) {
+        existingToast.remove();
+    }
+
+    const toast = document.createElement("div");
+
+    toast.id = "toast";
+    toast.className = `toast ${type}`;
+    toast.innerText = message;
+
+    document.body.appendChild(toast);
+
+    setTimeout(() => {
+        toast.remove();
+    }, 3000);
 }
 
 initialiseTheme();
