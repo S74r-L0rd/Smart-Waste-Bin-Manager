@@ -248,3 +248,38 @@ td {
     }
 
 }
+
+.toast {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    background: var(--card);
+    color: var(--text);
+    padding: 16px 20px;
+    border-radius: 14px;
+    box-shadow: 0 14px 35px rgba(0, 0, 0, .18);
+    font-weight: 600;
+    z-index: 9999;
+    border-left: 5px solid #22c55e;
+    animation: slideIn .25s ease;
+}
+
+.toast.success {
+    border-left-color: #22c55e;
+}
+
+.toast.error {
+    border-left-color: #ef4444;
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateX(120%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
