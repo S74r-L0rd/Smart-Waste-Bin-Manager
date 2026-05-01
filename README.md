@@ -19,3 +19,32 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 python app.py
+```
+
+## ESP32 Telemetry API
+
+### Endpoint
+POST /api/ingest
+
+### Example Payload
+```json
+{
+  "bin_id": "BIN_001",
+  "fill_pct": 72,
+  "lid_state": "closed",
+  "detected_waste": "recyclable",
+  "accepted_type": "recyclable",
+  "result": "accepted",
+  "door_count": 18,
+  "rejected_count": 3,
+  "alert": "normal"
+}
+```
+
+### Example Response
+```json
+{
+  "message": "Telemetry received",
+  "bin_accepts": "recyclable"
+}
+```
