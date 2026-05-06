@@ -2,15 +2,14 @@
 // Smart Waste Bin — XIAO ESP32S3 Sense
 // CITS5506 IoT — Group 3 — Semester 1, 2026
 //
-//   SENSOR 1 — Proximity  D1=TRIG  D2=ECHO
-//   SENSOR 2 — Fill level  D3=TRIG  D4=ECHO
+//   SENSOR 1 — Fill level laser/distance sensor  D3=TRIG  D4=ECHO
 //   D5 = Servo (lid)
 //   SDA/SCL = PiicoDev SSD1306 OLED
 //   Built-in OV2640 camera = waste classification (TFLite)
 //
 // ── WOKWI SIMULATION NOTE ────────────────────────────────────
 //   Uses board-esp32-devkit-v1 as closest equivalent.
-//   Simulation pins: D13/D14 (prox), D26/D27 (fill), D18 (servo)
+//   Simulation pins: D26/D27 (fill), D18 (servo)
 //   OLED: board-ssd1306 via D21(SDA)/D22(SCL)
 //   Camera not simulated — classification stubs cycle through types.
 // ============================================================
@@ -38,24 +37,20 @@ const char* FLASK_URL     = "http://YOUR_MAC_IP:8000/api/ingest";
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 #if WOKWI_MODE
-  const int PROX_TRIG  = 13;
-  const int PROX_ECHO  = 14;
   const int FILL_TRIG  = 26;
   const int FILL_ECHO  = 27;
   const int SERVO_PIN  = 18;
 #else
-  const int PROX_TRIG  = 1;
-  const int PROX_ECHO  = 2;
   const int FILL_TRIG  = 3;
   const int FILL_ECHO  = 4;
   const int SERVO_PIN  = 5;
 #endif
 
-const int PROX_CM      = 30;
 const int BIN_DEPTH_CM = 490;
 const int FULL_PERCENT = 80;
 
-const unsigned long CLOSE_DELAY   = 5000;
+const unsigned long CLOSE_DELAY = 5000;
+const unsigned long CAMERA_SCAN_INTERVAL = 3000;
 const unsigned long FILL_INTERVAL = 1000;
 const unsigned long OLED_INTERVAL = 500;
 const unsigned long WIFI_INTERVAL = 1000;
@@ -83,11 +78,11 @@ unsigned long rejectedCount = 0;
 
 bool lidOpen           = false;
 bool binFull           = false;
-bool lidWaitingToClose = false;
 bool wrongBinAlert     = false;
 bool wifiConnected     = false;
 
 unsigned long lidOpenTime  = 0;
+unsigned long lastCameraScan = 0;
 unsigned long lastFillRead = 0;
 unsigned long lastOLED     = 0;
 unsigned long lastWifi     = 0;
@@ -170,6 +165,14 @@ String getAcceptedTypeLabel() {
   }
 }
 
+bool isAcceptedWaste(WasteType wasteType) {
+  if (wasteType == UNKNOWN) {
+    return false;
+  }
+
+  return BIN_ACCEPTS == 0 || (int)wasteType == BIN_ACCEPTS;
+}
+
 void updateBinAcceptsFromResponse(String response) {
   if (response.indexOf("\"bin_accepts\":\"organic\"") >= 0) {
     BIN_ACCEPTS = 1;
@@ -186,12 +189,10 @@ void openLid() {
   lidServo.write(90);
   lidOpenTime = millis();
   doorCount++;
-  lidWaitingToClose = false;
 }
 
 void closeLid() {
   lidServo.write(0);
-  lidWaitingToClose = false;
 }
 
 void showWrongBin() {
@@ -246,7 +247,7 @@ void showClassification() {
   display.setTextSize(1);
   display.setCursor(0, 42);
 
-  if (BIN_ACCEPTS == 0 || (int)lastClassification == BIN_ACCEPTS) {
+  if (isAcceptedWaste(lastClassification)) {
     display.print(F(">>> Opening lid <<<"));
   } else {
     display.print(F(">>> Wrong bin! <<<"));
@@ -282,7 +283,7 @@ void showFullWarning() {
   display.display();
 }
 
-void updateOLED(uint32_t proxDist) {
+void updateOLED() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
 
@@ -305,8 +306,8 @@ void updateOLED(uint32_t proxDist) {
   display.print(lidOpen ? F("LID:OPEN") : F("LID:CLSD"));
 
   display.setCursor(0, 24);
-  display.print(F("Person: "));
-  display.print(proxDist);
+  display.print(F("Dist: "));
+  display.print(lastFillDist);
   display.print(F(" cm"));
 
   display.setCursor(0, 36);
@@ -342,7 +343,7 @@ void updateOLED(uint32_t proxDist) {
   display.display();
 }
 
-void sendJSON(uint32_t proxDist) {
+void sendJSON() {
   const char* lidState = lidOpen ? "open" : "closed";
 
   String detectedWaste = String(WASTE_LABELS[lastClassification]);
@@ -350,7 +351,7 @@ void sendJSON(uint32_t proxDist) {
 
   String result;
 
-  if (BIN_ACCEPTS == 0 || (int)lastClassification == BIN_ACCEPTS) {
+  if (isAcceptedWaste(lastClassification)) {
     result = "accepted";
   } else {
     result = "rejected";
@@ -419,9 +420,6 @@ void setup() {
   display.display();
   delay(1500);
 
-  pinMode(PROX_TRIG, OUTPUT);
-  pinMode(PROX_ECHO, INPUT);
-
   pinMode(FILL_TRIG, OUTPUT);
   pinMode(FILL_ECHO, INPUT);
 
@@ -430,6 +428,7 @@ void setup() {
 
   lastFillDist = measureDist(FILL_TRIG, FILL_ECHO);
   lastFillPct = calcFill(lastFillDist);
+  binFull = (lastFillPct >= FULL_PERCENT);
 
   display.clearDisplay();
   display.setTextSize(1);
@@ -466,17 +465,13 @@ void setup() {
 }
 
 void loop() {
-  uint32_t proxDist = measureDist(PROX_TRIG, PROX_ECHO);
-  bool near = (proxDist < (uint32_t)PROX_CM);
-
-  if (near && !lidOpen) {
+  if (!lidOpen && !binFull && millis() - lastCameraScan > CAMERA_SCAN_INTERVAL) {
+    lastCameraScan = millis();
     lastClassification = classifyWaste();
 
     showClassification();
 
-    bool accepted = (BIN_ACCEPTS == 0) || ((int)lastClassification == BIN_ACCEPTS);
-
-    if (accepted) {
+    if (isAcceptedWaste(lastClassification)) {
       openLid();
       lidOpen = true;
       wrongBinAlert = false;
@@ -485,23 +480,12 @@ void loop() {
       wrongBinAlert = true;
     }
 
-  } else if (!near && lidOpen) {
-    if (!lidWaitingToClose) {
-      lidWaitingToClose = true;
-      lidOpenTime = millis();
-    }
-
+  } else if (lidOpen) {
     if (millis() - lidOpenTime > CLOSE_DELAY) {
       closeLid();
       lidOpen = false;
       wrongBinAlert = false;
     }
-
-  } else if (near && lidOpen) {
-    lidWaitingToClose = false;
-
-  } else if (!near) {
-    wrongBinAlert = false;
   }
 
   if (!lidOpen && millis() - lastFillRead > FILL_INTERVAL) {
@@ -524,13 +508,13 @@ void loop() {
     } else if (binFull && (millis() / 3000) % 2 == 0) {
       showFullWarning();
     } else {
-      updateOLED(proxDist);
+      updateOLED();
     }
   }
 
   if (millis() - lastWifi > WIFI_INTERVAL) {
     lastWifi = millis();
-    sendJSON(proxDist);
+    sendJSON();
   }
 
   delay(100);

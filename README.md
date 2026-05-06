@@ -56,7 +56,7 @@ The ESP32 firmware for the Smart Waste Bin is located in:
 firmware/esp32/smart_bin.ino
 
 This firmware is responsible for:
-- Sensor readings (proximity & fill level)
+- Fill-level distance readings
 - Waste classification
 - Lid control via servo
 - Sending telemetry data to the Flask backend via HTTP
