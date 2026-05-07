@@ -2,18 +2,21 @@
 // Smart Waste Bin — XIAO ESP32S3 Sense
 // CITS5506 IoT — Group 3 — Semester 1, 2026
 //
-//   SENSOR 1 — Proximity  D1=TRIG  D2=ECHO
-//   SENSOR 2 — Fill level  D3=TRIG  D4=ECHO
+//   SENSOR 1 — Fill level laser/distance sensor  D3=TRIG  D4=ECHO
 //   D5 = Servo (lid)
 //   SDA/SCL = PiicoDev SSD1306 OLED
 //   Built-in OV2640 camera = waste classification (TFLite)
 //
 // ── WOKWI SIMULATION NOTE ────────────────────────────────────
 //   Uses board-esp32-devkit-v1 as closest equivalent.
-//   Simulation pins: D13/D14 (prox), D26/D27 (fill), D18 (servo)
+//   Simulation pins: D26/D27 (fill), D18 (servo)
 //   OLED: board-ssd1306 via D21(SDA)/D22(SCL)
 //   Camera not simulated — classification stubs cycle through types.
 // ============================================================
+
+#ifndef WOKWI_MODE
+  #define WOKWI_MODE true   // compile with -DWOKWI_MODE=0 for real XIAO ESP32S3 hardware
+#endif
 
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -21,8 +24,15 @@
 #include <ESP32Servo.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
 
-#define WOKWI_MODE true   // set false on real XIAO ESP32S3 hardware
+#if !WOKWI_MODE
+  #include <CITS5506_-_Smart_Waste_Segregation_Model_inferencing.h>
+  #include "edge-impulse-sdk/dsp/image/image.hpp"
+  #include "esp_camera.h"
+#endif
 
 const char* WIFI_SSID     = "YourSSID";
 const char* WIFI_PASSWORD = "YourPassword";
@@ -38,29 +48,25 @@ const char* FLASK_URL     = "http://YOUR_MAC_IP:8000/api/ingest";
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 #if WOKWI_MODE
-  const int PROX_TRIG  = 13;
-  const int PROX_ECHO  = 14;
   const int FILL_TRIG  = 26;
   const int FILL_ECHO  = 27;
   const int SERVO_PIN  = 18;
 #else
-  const int PROX_TRIG  = 1;
-  const int PROX_ECHO  = 2;
   const int FILL_TRIG  = 3;
   const int FILL_ECHO  = 4;
   const int SERVO_PIN  = 5;
 #endif
 
-const int PROX_CM      = 30;
 const int BIN_DEPTH_CM = 490;
 const int FULL_PERCENT = 80;
 
-const unsigned long CLOSE_DELAY   = 5000;
+const unsigned long CLOSE_DELAY = 5000;
+const unsigned long CAMERA_SCAN_INTERVAL = 3000;
 const unsigned long FILL_INTERVAL = 1000;
 const unsigned long OLED_INTERVAL = 500;
 const unsigned long WIFI_INTERVAL = 1000;
 
-enum WasteType {
+enum WasteType : int {
   UNKNOWN = 0,
   ORGANIC = 1,
   RECYCLABLE = 2,
@@ -83,11 +89,11 @@ unsigned long rejectedCount = 0;
 
 bool lidOpen           = false;
 bool binFull           = false;
-bool lidWaitingToClose = false;
 bool wrongBinAlert     = false;
 bool wifiConnected     = false;
 
 unsigned long lidOpenTime  = 0;
+unsigned long lastCameraScan = 0;
 unsigned long lastFillRead = 0;
 unsigned long lastOLED     = 0;
 unsigned long lastWifi     = 0;
@@ -95,6 +101,66 @@ unsigned long lastWifi     = 0;
 int lastFillPct = 0;
 uint32_t lastFillDist = 0;
 WasteType lastClassification = UNKNOWN;
+
+#if !WOKWI_MODE
+const int XIAO_PWDN_GPIO_NUM = -1;
+const int XIAO_RESET_GPIO_NUM = -1;
+const int XIAO_XCLK_GPIO_NUM = 10;
+const int XIAO_SIOD_GPIO_NUM = 40;
+const int XIAO_SIOC_GPIO_NUM = 39;
+const int XIAO_Y9_GPIO_NUM = 48;
+const int XIAO_Y8_GPIO_NUM = 11;
+const int XIAO_Y7_GPIO_NUM = 12;
+const int XIAO_Y6_GPIO_NUM = 14;
+const int XIAO_Y5_GPIO_NUM = 16;
+const int XIAO_Y4_GPIO_NUM = 18;
+const int XIAO_Y3_GPIO_NUM = 17;
+const int XIAO_Y2_GPIO_NUM = 15;
+const int XIAO_VSYNC_GPIO_NUM = 38;
+const int XIAO_HREF_GPIO_NUM = 47;
+const int XIAO_PCLK_GPIO_NUM = 13;
+
+const int EI_CAMERA_RAW_FRAME_BUFFER_COLS = 320;
+const int EI_CAMERA_RAW_FRAME_BUFFER_ROWS = 240;
+const int EI_CAMERA_FRAME_BYTE_SIZE = 3;
+
+static bool cameraInitialised = false;
+static bool debugNN = false;
+static uint8_t *snapshotBuf = nullptr;
+
+static camera_config_t cameraConfig = {
+  .pin_pwdn = XIAO_PWDN_GPIO_NUM,
+  .pin_reset = XIAO_RESET_GPIO_NUM,
+  .pin_xclk = XIAO_XCLK_GPIO_NUM,
+  .pin_sscb_sda = XIAO_SIOD_GPIO_NUM,
+  .pin_sscb_scl = XIAO_SIOC_GPIO_NUM,
+  .pin_d7 = XIAO_Y9_GPIO_NUM,
+  .pin_d6 = XIAO_Y8_GPIO_NUM,
+  .pin_d5 = XIAO_Y7_GPIO_NUM,
+  .pin_d4 = XIAO_Y6_GPIO_NUM,
+  .pin_d3 = XIAO_Y5_GPIO_NUM,
+  .pin_d2 = XIAO_Y4_GPIO_NUM,
+  .pin_d1 = XIAO_Y3_GPIO_NUM,
+  .pin_d0 = XIAO_Y2_GPIO_NUM,
+  .pin_vsync = XIAO_VSYNC_GPIO_NUM,
+  .pin_href = XIAO_HREF_GPIO_NUM,
+  .pin_pclk = XIAO_PCLK_GPIO_NUM,
+  .xclk_freq_hz = 20000000,
+  .ledc_timer = LEDC_TIMER_0,
+  .ledc_channel = LEDC_CHANNEL_0,
+  .pixel_format = PIXFORMAT_JPEG,
+  .frame_size = FRAMESIZE_QVGA,
+  .jpeg_quality = 12,
+  .fb_count = 1,
+  .fb_location = CAMERA_FB_IN_PSRAM,
+  .grab_mode = CAMERA_GRAB_WHEN_EMPTY,
+};
+
+bool initCamera();
+bool captureCameraFrame(uint32_t imgWidth, uint32_t imgHeight, uint8_t *outBuf);
+static int getCameraData(size_t offset, size_t length, float *outPtr);
+int wasteTypeFromLabel(const char *label);
+#endif
 
 uint32_t rawDist(int trig, int echo) {
   digitalWrite(trig, LOW);
@@ -146,14 +212,73 @@ int calcFill(uint32_t distCm) {
   );
 }
 
-WasteType classifyWaste() {
+int classifyWaste() {
 #if WOKWI_MODE
   static int stub = 0;
   stub = (stub + 1) % 4;
-  return (WasteType)stub;
+  return stub;
 #else
-  // Replace this with actual TFLite inference on OV2640 frame.
-  return UNKNOWN;
+  if (!cameraInitialised) {
+    return UNKNOWN;
+  }
+
+  snapshotBuf = (uint8_t*)malloc(
+    EI_CAMERA_RAW_FRAME_BUFFER_COLS *
+    EI_CAMERA_RAW_FRAME_BUFFER_ROWS *
+    EI_CAMERA_FRAME_BYTE_SIZE
+  );
+
+  if (snapshotBuf == nullptr) {
+    Serial.println(F("{\"error\":\"camera_buffer_alloc_failed\"}"));
+    return UNKNOWN;
+  }
+
+  ei::signal_t signal;
+  signal.total_length = EI_CLASSIFIER_INPUT_WIDTH * EI_CLASSIFIER_INPUT_HEIGHT;
+  signal.get_data = &getCameraData;
+
+  if (!captureCameraFrame(EI_CLASSIFIER_INPUT_WIDTH, EI_CLASSIFIER_INPUT_HEIGHT, snapshotBuf)) {
+    free(snapshotBuf);
+    snapshotBuf = nullptr;
+    return UNKNOWN;
+  }
+
+  ei_impulse_result_t result = { 0 };
+  EI_IMPULSE_ERROR err = run_classifier(&signal, &result, debugNN);
+
+  free(snapshotBuf);
+  snapshotBuf = nullptr;
+
+  if (err != EI_IMPULSE_OK) {
+    Serial.print(F("{\"error\":\"classifier_failed\",\"code\":"));
+    Serial.print((int)err);
+    Serial.println(F("}"));
+    return UNKNOWN;
+  }
+
+  float bestScore = 0.0f;
+  const char *bestLabel = nullptr;
+
+  for (uint16_t i = 0; i < EI_CLASSIFIER_LABEL_COUNT; i++) {
+    float score = result.classification[i].value;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestLabel = ei_classifier_inferencing_categories[i];
+    }
+  }
+
+  Serial.print(F("{\"event\":\"classification\",\"label\":\""));
+  Serial.print(bestLabel ? bestLabel : "unknown");
+  Serial.print(F("\",\"confidence\":"));
+  Serial.print(bestScore, 4);
+  Serial.println(F("}"));
+
+  if (bestLabel == nullptr || bestScore < EI_CLASSIFIER_THRESHOLD) {
+    return UNKNOWN;
+  }
+
+  return wasteTypeFromLabel(bestLabel);
 #endif
 }
 
@@ -169,6 +294,128 @@ String getAcceptedTypeLabel() {
       return "any";
   }
 }
+
+bool isAcceptedWaste(int wasteType) {
+  if (wasteType == UNKNOWN) {
+    return false;
+  }
+
+  return BIN_ACCEPTS == 0 || (int)wasteType == BIN_ACCEPTS;
+}
+
+#if !WOKWI_MODE
+int wasteTypeFromLabel(const char *label) {
+  if (label == nullptr) {
+    return UNKNOWN;
+  }
+
+  if (strcmp(label, "organic") == 0) {
+    return ORGANIC;
+  }
+
+  if (strcmp(label, "recyclable") == 0) {
+    return RECYCLABLE;
+  }
+
+  if (strcmp(label, "general") == 0) {
+    return GENERAL;
+  }
+
+  return UNKNOWN;
+}
+
+void ei_printf(const char *format, ...) {
+  static char printBuffer[256];
+  va_list args;
+  va_start(args, format);
+  int length = vsnprintf(printBuffer, sizeof(printBuffer), format, args);
+  va_end(args);
+
+  if (length > 0) {
+    Serial.write((uint8_t*)printBuffer, length);
+  }
+}
+
+bool initCamera() {
+  if (cameraInitialised) {
+    return true;
+  }
+
+  esp_err_t err = esp_camera_init(&cameraConfig);
+
+  if (err != ESP_OK) {
+    Serial.print(F("{\"error\":\"camera_init_failed\",\"code\":"));
+    Serial.print((int)err);
+    Serial.println(F("}"));
+    return false;
+  }
+
+  sensor_t *sensor = esp_camera_sensor_get();
+
+  if (sensor != nullptr) {
+    sensor->set_vflip(sensor, 1);
+    sensor->set_hmirror(sensor, 1);
+    sensor->set_awb_gain(sensor, 1);
+  }
+
+  cameraInitialised = true;
+  return true;
+}
+
+bool captureCameraFrame(uint32_t imgWidth, uint32_t imgHeight, uint8_t *outBuf) {
+  if (!cameraInitialised) {
+    Serial.println(F("{\"error\":\"camera_not_initialised\"}"));
+    return false;
+  }
+
+  camera_fb_t *frame = esp_camera_fb_get();
+
+  if (!frame) {
+    Serial.println(F("{\"error\":\"camera_capture_failed\"}"));
+    return false;
+  }
+
+  bool converted = fmt2rgb888(frame->buf, frame->len, PIXFORMAT_JPEG, outBuf);
+  esp_camera_fb_return(frame);
+
+  if (!converted) {
+    Serial.println(F("{\"error\":\"camera_rgb_conversion_failed\"}"));
+    return false;
+  }
+
+  if (imgWidth != EI_CAMERA_RAW_FRAME_BUFFER_COLS || imgHeight != EI_CAMERA_RAW_FRAME_BUFFER_ROWS) {
+    ei::image::processing::crop_and_interpolate_rgb888(
+      outBuf,
+      EI_CAMERA_RAW_FRAME_BUFFER_COLS,
+      EI_CAMERA_RAW_FRAME_BUFFER_ROWS,
+      outBuf,
+      imgWidth,
+      imgHeight
+    );
+  }
+
+  return true;
+}
+
+static int getCameraData(size_t offset, size_t length, float *outPtr) {
+  size_t pixelIx = offset * 3;
+  size_t pixelsLeft = length;
+  size_t outPtrIx = 0;
+
+  while (pixelsLeft != 0) {
+    outPtr[outPtrIx] =
+      (snapshotBuf[pixelIx + 2] << 16) +
+      (snapshotBuf[pixelIx + 1] << 8) +
+      snapshotBuf[pixelIx];
+
+    outPtrIx++;
+    pixelIx += 3;
+    pixelsLeft--;
+  }
+
+  return 0;
+}
+#endif
 
 void updateBinAcceptsFromResponse(String response) {
   if (response.indexOf("\"bin_accepts\":\"organic\"") >= 0) {
@@ -186,12 +433,10 @@ void openLid() {
   lidServo.write(90);
   lidOpenTime = millis();
   doorCount++;
-  lidWaitingToClose = false;
 }
 
 void closeLid() {
   lidServo.write(0);
-  lidWaitingToClose = false;
 }
 
 void showWrongBin() {
@@ -246,7 +491,7 @@ void showClassification() {
   display.setTextSize(1);
   display.setCursor(0, 42);
 
-  if (BIN_ACCEPTS == 0 || (int)lastClassification == BIN_ACCEPTS) {
+  if (isAcceptedWaste(lastClassification)) {
     display.print(F(">>> Opening lid <<<"));
   } else {
     display.print(F(">>> Wrong bin! <<<"));
@@ -282,7 +527,7 @@ void showFullWarning() {
   display.display();
 }
 
-void updateOLED(uint32_t proxDist) {
+void updateOLED() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
 
@@ -305,8 +550,8 @@ void updateOLED(uint32_t proxDist) {
   display.print(lidOpen ? F("LID:OPEN") : F("LID:CLSD"));
 
   display.setCursor(0, 24);
-  display.print(F("Person: "));
-  display.print(proxDist);
+  display.print(F("Dist: "));
+  display.print(lastFillDist);
   display.print(F(" cm"));
 
   display.setCursor(0, 36);
@@ -342,7 +587,7 @@ void updateOLED(uint32_t proxDist) {
   display.display();
 }
 
-void sendJSON(uint32_t proxDist) {
+void sendJSON() {
   const char* lidState = lidOpen ? "open" : "closed";
 
   String detectedWaste = String(WASTE_LABELS[lastClassification]);
@@ -350,7 +595,7 @@ void sendJSON(uint32_t proxDist) {
 
   String result;
 
-  if (BIN_ACCEPTS == 0 || (int)lastClassification == BIN_ACCEPTS) {
+  if (isAcceptedWaste(lastClassification)) {
     result = "accepted";
   } else {
     result = "rejected";
@@ -419,17 +664,26 @@ void setup() {
   display.display();
   delay(1500);
 
-  pinMode(PROX_TRIG, OUTPUT);
-  pinMode(PROX_ECHO, INPUT);
-
   pinMode(FILL_TRIG, OUTPUT);
   pinMode(FILL_ECHO, INPUT);
 
   lidServo.attach(SERVO_PIN);
   closeLid();
 
+#if !WOKWI_MODE
+  if (!initCamera()) {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setCursor(0, 0);
+    display.print(F("Camera init failed"));
+    display.display();
+    delay(1500);
+  }
+#endif
+
   lastFillDist = measureDist(FILL_TRIG, FILL_ECHO);
   lastFillPct = calcFill(lastFillDist);
+  binFull = (lastFillPct >= FULL_PERCENT);
 
   display.clearDisplay();
   display.setTextSize(1);
@@ -466,17 +720,13 @@ void setup() {
 }
 
 void loop() {
-  uint32_t proxDist = measureDist(PROX_TRIG, PROX_ECHO);
-  bool near = (proxDist < (uint32_t)PROX_CM);
-
-  if (near && !lidOpen) {
-    lastClassification = classifyWaste();
+  if (!lidOpen && !binFull && millis() - lastCameraScan > CAMERA_SCAN_INTERVAL) {
+    lastCameraScan = millis();
+    lastClassification = (WasteType)classifyWaste();
 
     showClassification();
 
-    bool accepted = (BIN_ACCEPTS == 0) || ((int)lastClassification == BIN_ACCEPTS);
-
-    if (accepted) {
+    if (isAcceptedWaste(lastClassification)) {
       openLid();
       lidOpen = true;
       wrongBinAlert = false;
@@ -485,23 +735,12 @@ void loop() {
       wrongBinAlert = true;
     }
 
-  } else if (!near && lidOpen) {
-    if (!lidWaitingToClose) {
-      lidWaitingToClose = true;
-      lidOpenTime = millis();
-    }
-
+  } else if (lidOpen) {
     if (millis() - lidOpenTime > CLOSE_DELAY) {
       closeLid();
       lidOpen = false;
       wrongBinAlert = false;
     }
-
-  } else if (near && lidOpen) {
-    lidWaitingToClose = false;
-
-  } else if (!near) {
-    wrongBinAlert = false;
   }
 
   if (!lidOpen && millis() - lastFillRead > FILL_INTERVAL) {
@@ -524,13 +763,13 @@ void loop() {
     } else if (binFull && (millis() / 3000) % 2 == 0) {
       showFullWarning();
     } else {
-      updateOLED(proxDist);
+      updateOLED();
     }
   }
 
   if (millis() - lastWifi > WIFI_INTERVAL) {
     lastWifi = millis();
-    sendJSON(proxDist);
+    sendJSON();
   }
 
   delay(100);

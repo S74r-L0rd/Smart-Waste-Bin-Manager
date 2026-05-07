@@ -56,7 +56,15 @@ The ESP32 firmware for the Smart Waste Bin is located in:
 firmware/esp32/smart_bin.ino
 
 This firmware is responsible for:
-- Sensor readings (proximity & fill level)
-- Waste classification
+- Fill-level distance readings
+- Waste classification with the onboard camera and Edge Impulse model
 - Lid control via servo
 - Sending telemetry data to the Flask backend via HTTP
+
+## ML Model
+
+The Edge Impulse Arduino export is stored in:
+
+ml/training/ei-cits5506--smart-waste-segregation-model-arduino-1.0.1-impulse-#1.zip
+
+Install this zip as an Arduino library before building the real XIAO ESP32S3 Sense firmware with `WOKWI_MODE` set to `false`. See `ml/README.md` for Arduino CLI setup and compile commands.
