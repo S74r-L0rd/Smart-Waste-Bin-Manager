@@ -1,7 +1,7 @@
 venv/
 __pycache__/
 *.pyc
-instance/
-*.db
+*.pyo
 .env
+database/smart_bin.db
 .DS_Store
