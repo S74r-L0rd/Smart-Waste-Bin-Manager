@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Smart Waste Bin Manager</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+    <div class="layout">
+
+        <header class="topbar">
+            <div class="brand">
+                <h1>Smart Waste Bin</h1>
+                <p>Real-Time Monitoring Dashboard</p>
+            </div>
+            <div class="topbar-actions">
+                <button id="themeToggle" class="theme-icon-toggle" type="button">
+                    <svg id="sunIcon" class="icon" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <g stroke-width="2">
+                            <line x1="12" y1="1" x2="12" y2="4" />
+                            <line x1="12" y1="20" x2="12" y2="23" />
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                            <line x1="1" y1="12" x2="4" y2="12" />
+                            <line x1="20" y1="12" x2="23" y2="12" />
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                        </g>
+                    </svg>
+                    <svg id="moonIcon" class="icon hidden" viewBox="0 0 24 24">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+                <div class="status-pill online" id="systemStatus">System Online</div>
+            </div>
+        </header>
+
+        <!-- Top metric cards -->
+        <section class="metric-grid">
+            <div class="metric-card">
+                <div class="metric-label">Fill Level</div>
+                <div class="fill-bar-wrap">
+                    <div class="fill-bar-track">
+                        <div class="fill-bar-fill" id="fillBar"></div>
+                    </div>
+                </div>
+                <div class="metric-value" id="fillValue">--</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Lid Status</div>
+                <div class="metric-value" id="lidValue">--</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Accepted Type</div>
+                <div class="metric-value" id="binType">--</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Door Opens</div>
+                <div class="metric-value" id="doorCount">--</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Rejected</div>
+                <div class="metric-value" id="rejectCount">--</div>
+            </div>
+        </section>
+
+        <!-- Main grid -->
+        <section class="dashboard-grid">
+
+            <!-- Camera feed -->
+            <div class="panel camera-panel">
+                <h2>Camera Feed</h2>
+                <div class="camera-wrap">
+                    <img id="cameraFeed" class="camera-img"
+                         src="/api/stream"
+                         onload="document.getElementById('cameraPlaceholder').style.display='none';">
+                    <div id="cameraPlaceholder" class="camera-placeholder">
+                        <span>Waiting for ESP32…</span>
+                    </div>
+                </div>
+                <div class="classification-row">
+                    <div id="classLabel" class="class-badge unknown">—</div>
+                    <div class="class-meta">
+                        <span id="classMeta">No scan yet</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent events -->
+            <div class="panel">
+                <h2>Recent Events</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Detected</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody id="eventsTable"></tbody>
+                </table>
+            </div>
+
+            <!-- Fill trend -->
+            <div class="panel chart-panel">
+                <h2>Fill Trend</h2>
+                <div class="chart-box">
+                    <canvas id="fillChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Waste distribution -->
+            <div class="panel">
+                <h2>Waste Distribution</h2>
+                <div class="chart-box">
+                    <canvas id="wasteChart"></canvas>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Config -->
+        <section class="panel config-panel">
+            <h2>Bin Configuration</h2>
+            <div class="config-row">
+                <label for="binConfig">This bin accepts:</label>
+                <select id="binConfig">
+                    <option value="any">Any</option>
+                    <option value="organic">Organic</option>
+                    <option value="recyclable">Recyclable</option>
+                    <option value="general">General</option>
+                </select>
+                <button onclick="updateConfig()">Save</button>
+            </div>
+        </section>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+
+</html>
